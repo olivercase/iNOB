@@ -124,6 +124,50 @@ def cylindrical_raycast(
     return locations[keep], normals[keep]
 
 
+def fem_boundary_surface(nodes: np.ndarray, tets: np.ndarray) -> trimesh.Trimesh:
+    """Outer surface of a tetrahedral mesh: the faces that belong to one tetrahedron only."""
+    tets = np.asarray(tets, dtype=np.int64)
+    tets = tets - tets.min()
+    faces = np.concatenate([tets[:, [1, 2, 3]], tets[:, [0, 2, 3]], tets[:, [0, 1, 3]], tets[:, [0, 1, 2]]])
+    key = np.sort(faces, axis=1)
+    _, first, counts = np.unique(key, axis=0, return_index=True, return_counts=True)
+    surf = trimesh.Trimesh(np.asarray(nodes, dtype=float), faces[first[counts == 1]], process=False)
+    trimesh.repair.fix_normals(surf)
+    return surf
+
+
+def enforce_fem_clearance(
+    positions: np.ndarray,
+    normals: np.ndarray,
+    surface: trimesh.Trimesh,
+    clearance_mm: float,
+    *,
+    max_iter: int = 20,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Move sensors outwards until each is at least ``clearance_mm`` from the conductor that is solved.
+
+    Sensors are placed from the skin STL, but the field is computed in the FEM mesh, and the two surfaces do
+    not coincide: a coarse surface tetrahedron can bulge past the STL by more than the stand-off. A coil inside
+    the mesh, or within a few millimetres of it, makes the Biot-Savart integral of the secondary field nearly
+    singular and returns a spurious value on that channel. Each offending sensor is moved along its own outward
+    normal by its shortfall, repeatedly, until the clearance is met.
+
+    Returns ``(positions, moved_mm)``.
+    """
+    pos = np.array(positions, dtype=float)
+    start = pos.copy()
+    for _ in range(max_iter):
+        _, dist, _ = trimesh.proximity.closest_point(surface, pos)
+        inside = surface.contains(pos)
+        signed = np.where(inside, -dist, dist)
+        short = clearance_mm - signed
+        bad = short > 1e-6
+        if not bad.any():
+            break
+        pos[bad] += normals[bad] * (short[bad, None] + 0.05)
+    return pos, np.linalg.norm(pos - start, axis=1)
+
+
 def _unit_rows(v: np.ndarray) -> np.ndarray:
     """Row-normalise, sending any zero-length row to :data:`_UP`."""
     v = np.asarray(v, dtype=float).reshape(-1, 3)
@@ -300,6 +344,25 @@ def generate_sensor_array(
         raise RuntimeError("No surface hits — check sensors.z_crop_low_factor / mesh bounds.")
 
     positions_offset = positions + normals * cfg.sensors.depth_mm
+    fem_path = cfg.outputs.fem_mat
+    if fem_path.exists():
+        from inob.io.hdf5 import load_fem
+
+        fem = load_fem(fem_path)
+        surface = fem_boundary_surface(fem.nodes, fem.tets)
+        positions_offset, moved = enforce_fem_clearance(
+            positions_offset, normals, surface, cfg.sensors.depth_mm
+        )
+        logger.info(
+            "clearance from the FEM mesh: %d of %d positions moved outwards (largest move %.1f mm)",
+            int((moved > 1e-6).sum()),
+            len(moved),
+            float(moved.max(initial=0.0)),
+        )
+    else:
+        logger.warning(
+            "no FEM mesh at %s: sensor clearance is measured from the skin STL only", fem_path
+        )
     if cfg.sensors.axes == "radial":
         logger.info("axes: radial only (one coil per position, outward skin normal)")
         array = build_radial(positions_offset, normals)
