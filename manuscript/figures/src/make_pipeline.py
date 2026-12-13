@@ -19,7 +19,7 @@ stages=[(1,'Modality','MXG, EXG or both','mxg/exg'),(2,'Anatomy','tissue surface
         (3,'Conductivities','one value per tissue','sigma'),(4,'FEM meshing','multi-tissue tetrahedral volume','volume'),
         (5,'Sensor array','magnetometers and/or surface electrodes',None)]
 Y0=8; ys=[Y0+i*(BH+GAP) for i in range(5)]
-GREY=NAT['grey'][0]; 
+GREY=NAT['grey'][0];
 for (n,t,s,_),y in zip(stages,ys): box(LX,y,BW,BH,n,t,s,GREY,LINE,id_=f'stage-{n}')
 # edges between model-building stages
 for i,(n,t,s,e) in enumerate(stages[:-1]):

@@ -97,9 +97,7 @@ def main() -> None:
     for name in SOURCE_MODEL_TYPES:
         ns = SimpleNamespace(forward=SimpleNamespace(source_model=SourceModelCfg(type=name)))
         cfg["source_model"] = build_source_model_config(ns)
-        save[f"pri__{name}"], save[f"sec__{name}"] = compute_meg_field_components(
-            drv, T, dips, cfg
-        )
+        save[f"pri__{name}"], save[f"sec__{name}"] = compute_meg_field_components(drv, T, dips, cfg)
     np.savez(out, **save)
     print("WORKER DONE", flush=True)
     os._exit(0)
