@@ -19,7 +19,7 @@ inob__init
 # REMOTE_BASE is now set by inob__init (profile default, overridable via
 # INOB_REMOTE_BASE in ~/.inob.env). Use it for all paths so this script
 # works regardless of what directory the user staged the code to.
-BASE="${REMOTE_BASE}"
+eval "BASE=\"${REMOTE_BASE}\""   # expand the literal ${HOME} from the profile
 SRC="${BASE}/duneuro-src"
 mkdir -p "${SRC}" "${BASE}"
 
@@ -113,6 +113,11 @@ else
     inob__log "git apply refused — falling back to GNU patch --fuzz=3"
     patch -d "${SRC}/duneuro" -p1 --fuzz=3 --ignore-whitespace < "${DUNEURO_PATCH}"
 fi
+# Eigen 3.4 (the Myriad module) has no compile-time-flag jacobiSvd<flags>(); the
+# pinned duneuro uses it once (whitney_source_model.hh). Use the runtime-flag form,
+# which Eigen 3.4 accepts (deprecated, not removed).
+sed -i 's/jacobiSvd<Eigen::ComputeThinU | Eigen::ComputeThinV>()/jacobiSvd(Eigen::ComputeThinU | Eigen::ComputeThinV)/' \
+    "${SRC}/duneuro/duneuro/eeg/whitney_source_model.hh"
 
 # duneuro-py configures with the deprecated find_package(PythonLibs), which does
 # not locate the module/venv Python on its own (dunecontrol aborts with
