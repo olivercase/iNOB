@@ -128,7 +128,9 @@ def fem_boundary_surface(nodes: np.ndarray, tets: np.ndarray) -> trimesh.Trimesh
     """Outer surface of a tetrahedral mesh: the faces that belong to one tetrahedron only."""
     tets = np.asarray(tets, dtype=np.int64)
     tets = tets - tets.min()
-    faces = np.concatenate([tets[:, [1, 2, 3]], tets[:, [0, 2, 3]], tets[:, [0, 1, 3]], tets[:, [0, 1, 2]]])
+    faces = np.concatenate(
+        [tets[:, [1, 2, 3]], tets[:, [0, 2, 3]], tets[:, [0, 1, 3]], tets[:, [0, 1, 2]]]
+    )
     key = np.sort(faces, axis=1)
     _, first, counts = np.unique(key, axis=0, return_index=True, return_counts=True)
     surf = trimesh.Trimesh(np.asarray(nodes, dtype=float), faces[first[counts == 1]], process=False)

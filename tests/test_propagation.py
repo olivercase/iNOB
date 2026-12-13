@@ -164,6 +164,7 @@ def test_dispersion_lowers_the_peak() -> None:
     many = compute_propagation_signals(lf, SPINE_PROFILE)
     assert np.abs(many.whole).max() < np.abs(one.whole).max()
 
+
 def test_segment_is_whole_flag() -> None:
     """A profile with no localised generator spans the whole polyline."""
     lf = _straight_line_leadfield()
